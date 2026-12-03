@@ -8,6 +8,7 @@ from functools import cache
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import slugify
@@ -272,7 +273,12 @@ async def _migrate_v2_to_v3(hass: HomeAssistant, entry: OgeroConfigEntry) -> Non
 async def async_migrate_entry(hass: HomeAssistant, entry: OgeroConfigEntry) -> bool:
     """Migrate old config entries."""
     if entry.version > CONFIG_ENTRY_VERSION:
-        return False
+        # Downgrade: raising puts the entry in a migration error state with a
+        # translated message instead of a bare False.
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="unsupported_entry_version",
+        )
 
     if entry.version == CONFIG_ENTRY_VERSION_V1:
         await _migrate_v1_to_v3(hass, entry)

@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from homeassistant.config_entries import SOURCE_USER
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import slugify
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -225,3 +226,20 @@ async def test_migrate_v1_single_keeps_device(hass: HomeAssistant) -> None:
     assert [d.id for d in dr.async_entries_for_config_entry(device_reg, "old")] == [
         device.id
     ]
+
+
+async def test_migrate_newer_version_raises(hass: HomeAssistant) -> None:
+    """An entry from a newer integration version fails migration with an error."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=CONFIG_ENTRY_VERSION + 1,
+        unique_id=slugify(TEST_USERNAME),
+        data={CONF_USERNAME: TEST_USERNAME, CONF_PASSWORD: TEST_PASSWORD},
+    )
+    entry.add_to_hass(hass)
+
+    with pytest.raises(ConfigEntryError):
+        await async_migrate_entry(hass, entry)
+
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR

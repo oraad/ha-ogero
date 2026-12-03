@@ -58,6 +58,9 @@
         "cannot_connect": {
             "message": "Unable to connect to Ogero."
         },
+        "unsupported_entry_version": {
+            "message": "This config entry was created by a newer version of the integration. Update Ogero or remove the entry."
+        },
         "unknown_error": {
             "message": "Unexpected response from Ogero."
         },
