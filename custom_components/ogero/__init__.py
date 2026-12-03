@@ -71,11 +71,24 @@ async def async_unload_entry(hass: HomeAssistant, entry: OgeroConfigEntry) -> bo
     return bool(unloaded)
 
 
+def _device_belongs_to_entry(device: dr.DeviceEntry, entry_id: str) -> bool:
+    """
+    Return whether the device belongs to the config entry.
+
+    Newer Home Assistant versions expose a single ``config_entry_id`` and
+    deprecate ``config_entries``; older versions only have the latter.
+    """
+    config_entry_id = getattr(device, "config_entry_id", None)
+    if config_entry_id is not None:
+        return bool(config_entry_id == entry_id)
+    return entry_id in device.config_entries
+
+
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: OgeroConfigEntry, device: dr.DeviceEntry
 ) -> bool:
     """Remove a line device: hide that account until options clear disabled_accounts."""
-    if entry.entry_id not in device.config_entries:
+    if not _device_belongs_to_entry(device, entry.entry_id):
         return False
     for identifier in device.identifiers:
         if identifier[0] != DOMAIN:

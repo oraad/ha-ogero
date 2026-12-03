@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
@@ -10,6 +11,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.util import slugify
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.ogero import _device_belongs_to_entry
 from custom_components.ogero.api import (
     Account,
     OgeroApiClientAuthenticationError,
@@ -106,3 +108,18 @@ async def test_new_accounts_appear_after_reload(
         TEST_ACCOUNT_SERIAL_2,
         new_serial,
     }
+
+
+@pytest.mark.parametrize(
+    ("attrs", "expected"),
+    [
+        ({"config_entry_id": "abc"}, True),
+        ({"config_entry_id": "other"}, False),
+        ({"config_entries": {"abc", "x"}}, True),
+        ({"config_entries": {"x"}}, False),
+    ],
+)
+def test_device_belongs_to_entry(attrs: dict[str, object], expected: bool) -> None:  # noqa: FBT001
+    """Both the new single-entry and the legacy multi-entry attribute work."""
+    device = SimpleNamespace(**attrs)
+    assert _device_belongs_to_entry(device, "abc") is expected  # type: ignore[arg-type]
