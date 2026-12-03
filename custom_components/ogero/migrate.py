@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import inspect
 from copy import deepcopy
+from functools import cache
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
@@ -24,6 +26,19 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
     from .data import OgeroConfigEntry
+
+
+@cache
+def _supports_single_config_entry_devices() -> bool:
+    """
+    Return whether the registry moves devices with new_config_*_id arguments.
+
+    Newer Home Assistant versions deprecate add/remove_config_entry_id and
+    remove_config_subentry_id (a device belongs to a single config entry and
+    subentry). Older versions only know the legacy arguments.
+    """
+    params = inspect.signature(dr.DeviceRegistry.async_update_device).parameters
+    return "new_config_entry_id" in params and "new_config_subentry_id" in params
 
 
 def _username_unique_id(username: str) -> str:
@@ -88,11 +103,24 @@ def _rehome_devices_v2_to_v3(
             if (DOMAIN, sub_id) in new_identifiers:
                 new_identifiers.discard((DOMAIN, sub_id))
                 new_identifiers.add((DOMAIN, serial))
-                device_reg.async_update_device(
-                    device.id,
-                    new_identifiers=new_identifiers,
-                    remove_config_subentry_id=sub_id,
-                )
+                if _supports_single_config_entry_devices():
+                    device_reg.async_update_device(
+                        device.id,
+                        new_identifiers=new_identifiers,
+                        new_config_subentry_id=None,
+                    )
+                else:
+                    # Legacy API: removing a subentry needs the entry id too, and
+                    # the device would be removed if that was its last link, so
+                    # first link it to the entry without a subentry.
+                    device_reg.async_update_device(
+                        device.id,
+                        new_identifiers=new_identifiers,
+                        add_config_entry_id=entry_id,
+                        add_config_subentry_id=None,
+                        remove_config_entry_id=entry_id,
+                        remove_config_subentry_id=sub_id,
+                    )
                 break
 
 
@@ -151,15 +179,24 @@ def _rehome_devices_v1_to_v3(
                 changed = True
         if not changed:
             continue
-        device_reg.async_update_device(
-            device.id,
-            new_identifiers=new_identifiers,
-            add_config_entry_id=target_entry_id,
-        )
-        device_reg.async_update_device(
-            device.id,
-            remove_config_entry_id=source_entry_id,
-        )
+        if source_entry_id == target_entry_id:
+            device_reg.async_update_device(device.id, new_identifiers=new_identifiers)
+        elif _supports_single_config_entry_devices():
+            device_reg.async_update_device(
+                device.id,
+                new_identifiers=new_identifiers,
+                new_config_entry_id=target_entry_id,
+            )
+        else:
+            device_reg.async_update_device(
+                device.id,
+                new_identifiers=new_identifiers,
+                add_config_entry_id=target_entry_id,
+            )
+            device_reg.async_update_device(
+                device.id,
+                remove_config_entry_id=source_entry_id,
+            )
 
 
 async def _migrate_v1_to_v3(hass: HomeAssistant, entry: OgeroConfigEntry) -> None:
