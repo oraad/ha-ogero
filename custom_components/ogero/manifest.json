@@ -1,6 +1,9 @@
 {
   "domain": "ogero",
   "name": "Ogero",
+  "categories": [
+    "local_services"
+  ],
   "codeowners": [
     "@oraad"
   ],
