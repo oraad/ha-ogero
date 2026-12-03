@@ -16,6 +16,14 @@
                     "username": "Username",
                     "password": "Password"
                 }
+            },
+            "reconfigure": {
+                "title": "Reconfigure Ogero",
+                "description": "Update your My Ogero credentials. The login must stay the same.",
+                "data": {
+                    "username": "Username",
+                    "password": "Password"
+                }
             }
         },
         "error": {
@@ -25,7 +33,9 @@
         },
         "abort": {
             "already_configured": "This login is already configured.",
-            "reauth_successful": "Reauthentication was successful."
+            "reauth_successful": "Reauthentication was successful.",
+            "reconfigure_successful": "Reconfiguration was successful.",
+            "unique_id_mismatch": "The credentials belong to a different My Ogero login. Remove this entry and add the other login instead."
         }
     },
     "options": {

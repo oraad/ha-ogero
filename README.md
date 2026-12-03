@@ -59,7 +59,7 @@ One integration card is created per Ogero login. Every phone|internet line retur
 | Action | How |
 |--------|-----|
 | Hide a line from Home Assistant | Delete that line’s device under **Settings → Devices & services**. The line stays hidden for this login until you remove and re-add the integration or clear the stored `disabled_accounts` list (advanced). |
-| Change password | **Reauthenticate** on the integration card |
+| Change password | **Reauthenticate** on the integration card, or **Reconfigure** from the integration menu (the login itself cannot change) |
 | Change poll interval | **Configure → Ogero options** |
 
 ## Removal

@@ -66,9 +66,7 @@ rules:
   entity-translations: done
   exception-translations: done
   icon-translations: done
-  reconfiguration-flow:
-    status: exempt
-    comment: No per-line reconfigure flow; lines are API-driven. Poll interval remains under options; credentials use reauth.
+  reconfiguration-flow: done
   repair-issues:
     status: exempt
     comment: Reauthentication flow covers invalid credentials.

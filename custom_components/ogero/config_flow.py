@@ -144,8 +144,27 @@ class OgeroFlowHandler(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg,misc
         user_input: dict[str, str] | None = None,
     ) -> ConfigFlowResult:
         """Confirm reauthentication."""
+        return await self._async_step_credentials(
+            "reauth_confirm", self._get_reauth_entry(), user_input
+        )
+
+    async def async_step_reconfigure(
+        self,
+        user_input: dict[str, str] | None = None,
+    ) -> ConfigFlowResult:
+        """Handle reconfiguration of the stored credentials."""
+        return await self._async_step_credentials(
+            "reconfigure", self._get_reconfigure_entry(), user_input
+        )
+
+    async def _async_step_credentials(
+        self,
+        step_id: str,
+        entry: OgeroConfigEntry,
+        user_input: dict[str, str] | None,
+    ) -> ConfigFlowResult:
+        """Validate new credentials for an existing entry (reauth/reconfigure)."""
         errors: dict[str, str] = {}
-        reauth_entry = self._get_reauth_entry()
         if user_input is not None:
             try:
                 await self._test_credentials(
@@ -157,21 +176,28 @@ class OgeroFlowHandler(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg,misc
             except OgeroApiClientCommunicationError:
                 errors["base"] = "cannot_connect"
             except OgeroApiClientError:
-                LOGGER.exception("Unexpected error during reauth")
+                LOGGER.exception("Unexpected error during %s", step_id)
                 errors["base"] = "unknown"
             else:
+                await self.async_set_unique_id(
+                    _username_unique_id(user_input[CONF_USERNAME])
+                )
+                self._abort_if_unique_id_mismatch()
                 return self.async_update_reload_and_abort(
-                    reauth_entry,
-                    data=user_input,
+                    entry,
+                    data={
+                        CONF_USERNAME: user_input[CONF_USERNAME],
+                        CONF_PASSWORD: user_input[CONF_PASSWORD],
+                    },
                 )
 
         return self.async_show_form(
-            step_id="reauth_confirm",
+            step_id=step_id,
             data_schema=vol.Schema(
                 {
                     vol.Required(
                         CONF_USERNAME,
-                        default=(user_input or reauth_entry.data).get(CONF_USERNAME),
+                        default=(user_input or entry.data).get(CONF_USERNAME),
                     ): selector.TextSelector(
                         selector.TextSelectorConfig(
                             type=selector.TextSelectorType.TEXT,
