@@ -42,6 +42,15 @@
         }
     },
     "exceptions": {
+        "auth_failed": {
+            "message": "Authentication with Ogero failed. Check your username and password."
+        },
+        "cannot_connect": {
+            "message": "Unable to connect to Ogero."
+        },
+        "unknown_error": {
+            "message": "Unexpected response from Ogero."
+        },
         "poll_failed": {
             "message": "Failed to fetch data from Ogero."
         }
