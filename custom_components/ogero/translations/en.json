@@ -46,9 +46,6 @@
                     "scan_interval": "Update interval"
                 }
             }
-        },
-        "abort": {
-            "success": "Options saved."
         }
     },
     "exceptions": {

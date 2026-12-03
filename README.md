@@ -1,7 +1,9 @@
 # Ogero Home Assistant Integration
 
+<!-- ha-marketplace:exclude-start -->
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
 [![GitHub Release](https://img.shields.io/github/release/oraad/ha-ogero.svg)](https://github.com/oraad/ha-ogero/releases)
+<!-- ha-marketplace:exclude-end -->
 
 Custom integration for [Ogero](https://ogero.gov.lb/) (Lebanon Telekom). It polls your My Ogero account and exposes usage and billing data as Home Assistant entities.
 
@@ -9,6 +11,9 @@ Powered by [pyogero](https://github.com/oraad/pyogero).
 
 ## Installation
 
+After installing the integration, restart Home Assistant if asked to.
+
+<!-- ha-marketplace:exclude-start -->
 ### HACS (recommended)
 
 | Parameter | Value |
@@ -37,6 +42,7 @@ Requires [My Home Assistant](https://my.home-assistant.io/) linked to your insta
 | Source | Copy the `custom_components/ogero` folder from this repository |
 
 Restart Home Assistant after copying files.
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
@@ -67,8 +73,10 @@ One integration card is created per Ogero login. Every phone|internet line retur
 1. Open **Settings → Devices & services → Ogero**.
 2. Select the integration and choose **Delete** (removes the login and all line devices).
 3. To hide a single line, delete that device from **Settings → Devices & services**. To show that line again later, remove and re-add the Ogero integration, or clear `disabled_accounts` on the config entry (advanced).
+<!-- ha-marketplace:exclude-start -->
 4. If installed via HACS, uninstall **Ogero** from HACS and restart Home Assistant.
 5. For a manual install, delete `config/custom_components/ogero` and restart.
+<!-- ha-marketplace:exclude-end -->
 
 ## Data updates
 
@@ -104,7 +112,7 @@ Quick reference for entities on each line device.
 
 | Entity | Description |
 |--------|-------------|
-| Quota | Monthly quota (GB) |
+| Quota | Monthly quota (GB, `data_size`) |
 | Speed | Connection speed label |
 | Total consumption | Total usage (GB) |
 | Extra consumption | Usage above quota (GB) |
@@ -134,7 +142,7 @@ Detailed reference for each entity on an Ogero line device. There are no buttons
 
 - **Total consumption**
   - **Description:** Combined upload and download usage in GB.
-  - **Remarks:** Useful for dashboards and history graphs.
+  - **Remarks:** `device_class: data_size`, `state_class: measurement` (long-term statistics are recorded). Useful for dashboards and history graphs.
 
 - **Extra consumption**
   - **Description:** Usage above the monthly quota in GB.
