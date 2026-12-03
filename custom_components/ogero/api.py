@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -10,9 +11,9 @@ from pyogero.asyncio import Account as OgeroAccount
 from pyogero.asyncio import AuthenticationException, BillInfo, ConsumptionInfo, Ogero
 from pyogero.exceptions import OgeroCommunicationError, OgeroParseError
 
-from .const import LOGGER
-
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     import aiohttp
     from homeassistant.core import HomeAssistant
 
@@ -27,6 +28,19 @@ class OgeroApiClientCommunicationError(OgeroApiClientError):
 
 class OgeroApiClientAuthenticationError(OgeroApiClientError):
     """Exception to indicate an authentication error."""
+
+
+@contextmanager
+def _translate_errors() -> Iterator[None]:
+    """Map pyogero exceptions to the integration's API client errors."""
+    try:
+        yield
+    except AuthenticationException as ex:
+        raise OgeroApiClientAuthenticationError(str(ex)) from ex
+    except OgeroCommunicationError as ex:
+        raise OgeroApiClientCommunicationError(str(ex)) from ex
+    except OgeroParseError as ex:
+        raise OgeroApiClientError(str(ex)) from ex
 
 
 @dataclass
@@ -106,53 +120,24 @@ class OgeroApiClient:
 
     async def async_login(self) -> bool:
         """Login to the API."""
-        try:
+        with _translate_errors():
             return bool(await self.ogero_client.login())
-        except AuthenticationException as auth_ex:
-            LOGGER.error("Login failed")
-            raise OgeroApiClientAuthenticationError(auth_ex.args) from auth_ex
-        except OgeroCommunicationError as ex:
-            raise OgeroApiClientCommunicationError(str(ex)) from ex
-        except OgeroParseError as ex:
-            raise OgeroApiClientError(str(ex)) from ex
 
     async def async_get_accounts(self) -> list[Account]:
         """Get user linked accounts."""
-        try:
+        with _translate_errors():
             accounts = await self.ogero_client.get_accounts()
-        except AuthenticationException as auth_ex:
-            raise OgeroApiClientAuthenticationError(auth_ex.args) from auth_ex
-        except OgeroCommunicationError as ex:
-            raise OgeroApiClientCommunicationError(str(ex)) from ex
-        except OgeroParseError as ex:
-            raise OgeroApiClientError(str(ex)) from ex
 
         return [AccountMapper.from_ogero(account) for account in accounts]
 
     async def async_get_bills(self, account: Account) -> BillInfo:
         """Get account bills."""
         _account = AccountMapper.to_ogero(account)
-        try:
-            bill_infos = await self.ogero_client.get_bill_info(_account)
-        except AuthenticationException as auth_ex:
-            raise OgeroApiClientAuthenticationError(auth_ex.args) from auth_ex
-        except OgeroCommunicationError as ex:
-            raise OgeroApiClientCommunicationError(str(ex)) from ex
-        except OgeroParseError as ex:
-            raise OgeroApiClientError(str(ex)) from ex
-
-        return bill_infos
+        with _translate_errors():
+            return await self.ogero_client.get_bill_info(_account)
 
     async def async_get_consumption(self, account: Account) -> ConsumptionInfo:
         """Get account consumption."""
         _account = AccountMapper.to_ogero(account)
-        try:
-            consumption_info = await self.ogero_client.get_consumption_info(_account)
-        except AuthenticationException as auth_ex:
-            raise OgeroApiClientAuthenticationError(auth_ex.args) from auth_ex
-        except OgeroCommunicationError as ex:
-            raise OgeroApiClientCommunicationError(str(ex)) from ex
-        except OgeroParseError as ex:
-            raise OgeroApiClientError(str(ex)) from ex
-
-        return consumption_info
+        with _translate_errors():
+            return await self.ogero_client.get_consumption_info(_account)
