@@ -31,10 +31,15 @@ PLATFORMS: list[Platform] = [
 
 async def async_setup_entry(hass: HomeAssistant, entry: OgeroConfigEntry) -> bool:
     """Set up Ogero from a config entry."""
+    # Kept in hass.data so rejected-login strikes survive reloads and setup retries.
+    trackers: dict[str, api.AuthFailureTracker] = hass.data.setdefault(
+        DOMAIN, {}
+    ).setdefault("auth_trackers", {})
     client = api.create_api_client(
         hass,
         username=entry.data[CONF_USERNAME],
         password=entry.data[CONF_PASSWORD],
+        auth_tracker=trackers.setdefault(entry.entry_id, api.AuthFailureTracker()),
     )
 
     entry.runtime_data = OgeroData(

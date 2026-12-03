@@ -86,6 +86,8 @@ This integration uses **cloud polling** (`iot_class: cloud_polling`). Ogero does
 - **Allowed range:** 15 minutes minimum, 24 hours maximum.
 - **Per line:** Each phone|internet device has its own coordinator; all sensors on that device update together when its poll completes.
 - **Availability:** After at least one successful poll, entities **stay available** and keep showing the **last successful** values if a later poll fails (network or portal errors). Diagnostics still report `last_update_success` and any exception for the latest attempt. If you never get a successful poll for a line, entities stay **unavailable** until one succeeds. Use **Reauthenticate** if your My Ogero password changed.
+- **Single session:** My Ogero allows one login per account, so signing in from the website or the app ends the integration's session. The integration signs in again on the next poll without asking you to reauthenticate. Requests for all lines run one at a time so they cannot log each other out.
+- **Outages and rejected logins:** Timeouts, maintenance pages, a refused login and a session that keeps being replaced are treated as temporary: entities keep their last values and the next poll tries again (after a short back-off). Reauthentication is requested only when Ogero rejects the login in at least three separate polls in a row, so a short outage no longer starts it. Rejections are logged as warnings with Ogero's message.
 - **Recommendation:** Avoid very short intervals. Data is fetched via the same web portal as the My Ogero app ([pyogero](https://github.com/oraad/pyogero)); frequent polling adds load on Ogero’s servers without giving true real-time usage.
 
 ## Supported accounts and lines
