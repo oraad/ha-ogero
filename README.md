@@ -288,6 +288,7 @@ Ogero rejected the login in at least three separate polls in a row. A single rej
 1. Confirm your username and password at [ogero.gov.lb](https://ogero.gov.lb/).
 2. Use **Reauthenticate** (or **Reconfigure**) on the integration card and enter the current password.
 3. Check **Settings → System → Logs** for `custom_components.ogero` warnings, which contain Ogero's message.
+4. If it keeps coming back, download the integration's **diagnostics** (three dots on the card). The `connection` section shows how many rejected logins were counted, when the next attempt is allowed, and the last code and message Ogero returned (for example code `2002`, "Wrong username/password combination"); it contains no credentials. Include it when you report an issue.
 
 </details>
 
