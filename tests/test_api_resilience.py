@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from aiohttp import ClientConnectionError
+from pyogero import exceptions as pyogero_exceptions
 from pyogero.const import API_ENDPOINTS
 
 from custom_components.ogero import api
@@ -320,9 +321,8 @@ async def test_contention_is_recognised_by_message_on_older_pyogero(
 async def test_connection_diagnostics_explain_a_rejection(
     server: FakeOgeroServer,
 ) -> None:
-    """The diagnostics show the strike, Ogero's code and the back-off."""
+    """The diagnostics show the strike, Ogero's message and the back-off."""
     server.login_rejection = "Wrong username/password combination"
-    server.login_rejection_code = "2002"
     tracker = AuthFailureTracker()
     client = _client(server, tracker, password="s3cr3t-pw")  # noqa: S106 - test credential
 
@@ -334,11 +334,28 @@ async def test_connection_diagnostics_explain_a_rejection(
     assert info["strikes_before_reauth"] == tracker.threshold
     assert info["backoff_until"] is not None
     assert info["last_error"].startswith("OgeroApiClientSessionError")
-    rejection = info["last_rejection"]
-    assert rejection["code"] == "2002"
-    assert rejection["message"] == "Wrong username/password combination"
-    assert rejection["invalid_credentials"] is True
+    assert info["last_rejection"]["message"] == "Wrong username/password combination"
     assert "s3cr3t-pw" not in json.dumps(info)
+
+
+@pytest.mark.skipif(
+    not hasattr(pyogero_exceptions, "InvalidCredentialsError"),
+    reason="needs pyogero with error codes (>= 0.15)",
+)
+async def test_connection_diagnostics_include_the_ogero_error_code(
+    server: FakeOgeroServer,
+) -> None:
+    """With a newer pyogero the code and the credentials verdict are recorded."""
+    server.login_rejection = "Wrong username/password combination"
+    server.login_rejection_code = "2002"
+    client = _client(server, AuthFailureTracker())
+
+    with pytest.raises(OgeroApiClientSessionError):
+        await _poll(client)
+    rejection = client.connection_diagnostics()["last_rejection"]
+
+    assert rejection["code"] == "2002"
+    assert rejection["invalid_credentials"] is True
 
 
 def test_connection_diagnostics_without_tracker() -> None:
