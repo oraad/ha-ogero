@@ -6,11 +6,13 @@ import asyncio
 import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from importlib.metadata import PackageNotFoundError, version
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import ClientError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
+from pyogero import exceptions as pyogero_exceptions
 from pyogero.asyncio import Account as OgeroAccount
 from pyogero.asyncio import AuthenticationException, BillInfo, ConsumptionInfo, Ogero
 from pyogero.exceptions import OgeroCommunicationError, OgeroParseError
@@ -21,6 +23,19 @@ try:
     from pyogero._client import REAUTH_FAILED_MSG
 except ImportError:  # pragma: no cover - library without the constant
     REAUTH_FAILED_MSG = "Re-authentication failed"
+
+# pyogero >= 0.15 has dedicated exception types; older releases only have the
+# message, so both are checked.
+_REAUTH_FAILED_TYPES: tuple[type[Exception], ...] = tuple(
+    t
+    for t in (getattr(pyogero_exceptions, "ReauthenticationFailedError", None),)
+    if t is not None
+)
+_INVALID_CREDENTIALS_TYPES: tuple[type[Exception], ...] = tuple(
+    t
+    for t in (getattr(pyogero_exceptions, "InvalidCredentialsError", None),)
+    if t is not None
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -36,6 +51,14 @@ AUTH_FAILURE_THRESHOLD = 3  # distinct rejected polls before asking for reauth
 AUTH_FAILURE_MIN_GAP = timedelta(minutes=5)  # failures closer than this count once
 COOLDOWN_BASE = timedelta(seconds=30)
 COOLDOWN_MAX = timedelta(minutes=10)
+
+
+def _pyogero_version() -> str:
+    """Return the installed pyogero version, if the library reports one."""
+    try:
+        return str(version("pyogero"))
+    except PackageNotFoundError:
+        return "unknown"
 
 
 class OgeroApiClientError(Exception):
@@ -184,6 +207,7 @@ class OgeroApiClient:
         self._cooldown_until: datetime | None = None
         self._cooldown_failures = 0
         self._last_error: OgeroApiClientError | None = None
+        self._last_rejection: dict[str, Any] | None = None
 
     async def async_login(self) -> bool:
         """Login to the API."""
@@ -254,6 +278,30 @@ class OgeroApiClient:
                 self._on_success()
                 return result
 
+    def connection_diagnostics(self) -> dict[str, Any]:
+        """
+        Return the sign-in state: strikes, back-off and the last rejection.
+
+        Explains why a reauthentication was (or was not) requested; contains no
+        credentials.
+        """
+        tracker = self._tracker
+        return {
+            "pyogero_version": _pyogero_version(),
+            "rejected_login_strikes": tracker.failures if tracker else None,
+            "strikes_before_reauth": tracker.threshold if tracker else None,
+            "last_strike": tracker.last_failure.isoformat()
+            if tracker and tracker.last_failure
+            else None,
+            "backoff_until": self._cooldown_until.isoformat()
+            if self._cooldown_until
+            else None,
+            "last_error": f"{type(self._last_error).__name__}: {self._last_error}"
+            if self._last_error
+            else None,
+            "last_rejection": self._last_rejection,
+        }
+
     def _on_success(self) -> None:
         if self._tracker is not None:
             self._tracker.reset()
@@ -274,14 +322,24 @@ class OgeroApiClient:
         message = str(ex)
         if self._tracker is None:
             return OgeroApiClientAuthenticationError(message)
-        if message == REAUTH_FAILED_MSG:
+        if isinstance(ex, _REAUTH_FAILED_TYPES) or message == REAUTH_FAILED_MSG:
             return self._on_failure(OgeroApiClientSessionError(message))
-        if self._tracker.record_rejection(dt_util.utcnow()):
+        now = dt_util.utcnow()
+        code = getattr(ex, "code", None)
+        self._last_rejection = {
+            "at": now.isoformat(),
+            "code": code,
+            "message": message,
+            "invalid_credentials": isinstance(ex, _INVALID_CREDENTIALS_TYPES),
+        }
+        if self._tracker.record_rejection(now):
             return OgeroApiClientAuthenticationError(message)
         LOGGER.warning(
-            "Ogero rejected the login (%s/%s before reauthentication is requested): %s",
+            "Ogero rejected the login (%s/%s before reauthentication is requested): "
+            "%s (code %s)",
             self._tracker.failures,
             self._tracker.threshold,
             message,
+            code,
         )
         return self._on_failure(OgeroApiClientSessionError(message))

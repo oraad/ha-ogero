@@ -66,6 +66,7 @@ class OgeroDiagnosticsPayload(TypedDict):
     domain: str
     integration_version: str
     options: dict[str, object]
+    connection: dict[str, object]
     accounts: list[OgeroAccountDiagnostics]
 
 
@@ -92,6 +93,23 @@ def _masked_options(entry: OgeroConfigEntry) -> dict[str, object]:
     if isinstance(disabled, list):
         options[CONF_DISABLED_ACCOUNTS] = [_mask_serial(str(x)) for x in disabled]
     return options
+
+
+def _connection_diagnostics(runtime: object, secrets: set[str]) -> dict[str, object]:
+    """Return the client's sign-in state with free text scrubbed."""
+    client = getattr(runtime, "client", None)
+    if client is None or not hasattr(client, "connection_diagnostics"):
+        return {}
+    info: dict[str, object] = dict(client.connection_diagnostics())
+    if isinstance(info.get("last_error"), str):
+        info["last_error"] = _scrub_text(str(info["last_error"]), secrets)
+    rejection = info.get("last_rejection")
+    if isinstance(rejection, dict):
+        info["last_rejection"] = {
+            key: _scrub_text(value, secrets) if isinstance(value, str) else value
+            for key, value in rejection.items()
+        }
+    return info
 
 
 async def async_get_config_entry_diagnostics(
@@ -123,6 +141,7 @@ async def async_get_config_entry_diagnostics(
                 "domain": DOMAIN,
                 "integration_version": VERSION,
                 "options": _masked_options(entry),
+                "connection": _connection_diagnostics(runtime, secrets),
                 "accounts": accounts,
             },
             TO_REDACT,

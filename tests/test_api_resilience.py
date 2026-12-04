@@ -19,6 +19,7 @@ import pytest
 from aiohttp import ClientConnectionError
 from pyogero.const import API_ENDPOINTS
 
+from custom_components.ogero import api
 from custom_components.ogero.api import (
     Account,
     AuthFailureTracker,
@@ -63,6 +64,7 @@ class FakeOgeroServer:
         self.max_in_flight = 0
         self.login_error: Exception | None = None
         self.login_rejection: str | None = None
+        self.login_rejection_code: str | int | None = None
         self.always_invalid_session = False
         self.get_error: Exception | None = None
         self.yield_in_request = True
@@ -79,7 +81,10 @@ class FakeOgeroServer:
         if self.login_error is not None:
             raise self.login_error
         if self.login_rejection is not None:
-            body = json.dumps({"error": {"message": self.login_rejection}}).encode()
+            error: dict[str, Any] = {"message": self.login_rejection}
+            if self.login_rejection_code is not None:
+                error["code"] = self.login_rejection_code
+            body = json.dumps({"error": error}).encode()
             yield _Response(400, "application/json", body)
             return
         self.session_id = f"session-{self.logins}"
@@ -120,10 +125,11 @@ def _client(
     server: FakeOgeroServer,
     tracker: AuthFailureTracker | None = None,
     sleep: AsyncMock | None = None,
+    password: str = "pass",  # noqa: S107 - test credential
 ) -> OgeroApiClient:
     client = OgeroApiClient(
         "user",
-        "pass",
+        password,
         server,  # type: ignore[arg-type]
         auth_tracker=tracker,
         sleep=sleep or AsyncMock(),
@@ -294,3 +300,51 @@ async def test_strict_client_reports_rejection_immediately(
 
     with pytest.raises(OgeroApiClientAuthenticationError):
         await client.async_login()
+
+
+async def test_contention_is_recognised_by_message_on_older_pyogero(
+    server: FakeOgeroServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without pyogero's dedicated exception the message still identifies it."""
+    monkeypatch.setattr(api, "_REAUTH_FAILED_TYPES", ())
+    server.always_invalid_session = True
+    tracker = AuthFailureTracker()
+    client = _client(server, tracker)
+
+    with pytest.raises(OgeroApiClientSessionError):
+        await _poll(client)
+
+    assert tracker.failures == 0
+
+
+async def test_connection_diagnostics_explain_a_rejection(
+    server: FakeOgeroServer,
+) -> None:
+    """The diagnostics show the strike, Ogero's code and the back-off."""
+    server.login_rejection = "Wrong username/password combination"
+    server.login_rejection_code = "2002"
+    tracker = AuthFailureTracker()
+    client = _client(server, tracker, password="s3cr3t-pw")  # noqa: S106 - test credential
+
+    with pytest.raises(OgeroApiClientSessionError):
+        await _poll(client)
+    info = client.connection_diagnostics()
+
+    assert info["rejected_login_strikes"] == 1
+    assert info["strikes_before_reauth"] == tracker.threshold
+    assert info["backoff_until"] is not None
+    assert info["last_error"].startswith("OgeroApiClientSessionError")
+    rejection = info["last_rejection"]
+    assert rejection["code"] == "2002"
+    assert rejection["message"] == "Wrong username/password combination"
+    assert rejection["invalid_credentials"] is True
+    assert "s3cr3t-pw" not in json.dumps(info)
+
+
+def test_connection_diagnostics_without_tracker() -> None:
+    """A strict client (config flow) reports empty state."""
+    client = OgeroApiClient("user", "pass", MagicMock())
+    info = client.connection_diagnostics()
+    assert info["rejected_login_strikes"] is None
+    assert info["last_rejection"] is None
+    assert info["backoff_until"] is None
