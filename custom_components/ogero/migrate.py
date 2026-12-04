@@ -119,6 +119,9 @@ def _rehome_devices_v2_to_v3(
                         new_identifiers=new_identifiers,
                         add_config_entry_id=entry_id,
                         add_config_subentry_id=None,
+                    )
+                    device_reg.async_update_device(
+                        device.id,
                         remove_config_entry_id=entry_id,
                         remove_config_subentry_id=sub_id,
                     )
