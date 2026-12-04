@@ -15,6 +15,12 @@
       },
       "extra_consumption": {
         "default": "mdi:alert"
+      },
+      "outstanding_balance": {
+        "default": "mdi:cash-clock"
+      },
+      "last_update": {
+        "default": "mdi:update"
       }
     },
     "binary_sensor": {

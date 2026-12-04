@@ -300,3 +300,145 @@ async def test_remove_device_adds_disabled_account(
     assert entry is not None
     disabled = entry.options.get(CONF_DISABLED_ACCOUNTS, [])
     assert TEST_ACCOUNT_SERIAL in disabled
+
+
+@pytest.mark.usefixtures("mock_api_client", "mock_setup_entry")
+async def test_reauth_flow_unique_id_mismatch(
+    hass: HomeAssistant,
+    parent_config_data: dict,
+) -> None:
+    """Reauth with a different login is aborted and leaves the entry untouched."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=parent_config_data,
+        unique_id=slugify(TEST_USERNAME),
+        version=CONFIG_ENTRY_VERSION,
+    )
+    entry.add_to_hass(hass)
+
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_USERNAME: "someone_else", CONF_PASSWORD: "other"},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unique_id_mismatch"
+    assert entry.data == parent_config_data
+    assert entry.unique_id == slugify(TEST_USERNAME)
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (OgeroApiClientAuthenticationError("bad"), "invalid_auth"),
+        (OgeroApiClientCommunicationError("offline"), "cannot_connect"),
+    ],
+)
+async def test_reauth_flow_errors(
+    hass: HomeAssistant,
+    parent_config_data: dict,
+    error: Exception,
+    reason: str,
+) -> None:
+    """Reauth shows form errors and recovers on retry."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=parent_config_data,
+        unique_id=slugify(TEST_USERNAME),
+        version=CONFIG_ENTRY_VERSION,
+    )
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+
+    with patch("custom_components.ogero.api.create_api_client") as mock_create:
+        mock_create.return_value.async_login = AsyncMock(side_effect=error)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_USERNAME: TEST_USERNAME, CONF_PASSWORD: "wrong"},
+        )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": reason}
+
+
+@pytest.mark.usefixtures("mock_api_client", "mock_setup_entry")
+async def test_reconfigure_flow(
+    hass: HomeAssistant,
+    parent_config_data: dict,
+) -> None:
+    """Reconfigure updates credentials and reloads the entry."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=parent_config_data,
+        unique_id=slugify(TEST_USERNAME),
+        version=CONFIG_ENTRY_VERSION,
+    )
+    entry.add_to_hass(hass)
+
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_USERNAME: TEST_USERNAME, CONF_PASSWORD: "newpass"},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {CONF_USERNAME: TEST_USERNAME, CONF_PASSWORD: "newpass"}
+
+
+@pytest.mark.usefixtures("mock_api_client", "mock_setup_entry")
+async def test_reconfigure_flow_unique_id_mismatch(
+    hass: HomeAssistant,
+    parent_config_data: dict,
+) -> None:
+    """Reconfigure cannot switch the entry to another login."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=parent_config_data,
+        unique_id=slugify(TEST_USERNAME),
+        version=CONFIG_ENTRY_VERSION,
+    )
+    entry.add_to_hass(hass)
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_USERNAME: "someone_else", CONF_PASSWORD: "other"},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unique_id_mismatch"
+    assert entry.data == parent_config_data
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (OgeroApiClientAuthenticationError("bad"), "invalid_auth"),
+        (OgeroApiClientCommunicationError("offline"), "cannot_connect"),
+    ],
+)
+async def test_reconfigure_flow_errors(
+    hass: HomeAssistant,
+    parent_config_data: dict,
+    error: Exception,
+    reason: str,
+) -> None:
+    """Reconfigure shows form errors."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=parent_config_data,
+        unique_id=slugify(TEST_USERNAME),
+        version=CONFIG_ENTRY_VERSION,
+    )
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+
+    with patch("custom_components.ogero.api.create_api_client") as mock_create:
+        mock_create.return_value.async_login = AsyncMock(side_effect=error)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_USERNAME: TEST_USERNAME, CONF_PASSWORD: "wrong"},
+        )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": reason}

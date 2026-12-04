@@ -14,11 +14,14 @@ concurrency:
   group: test-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   pytest:
-    name: Pytest (${{ matrix.name }})
+    name: Pytest (${{ matrix.name }}${{ matrix.experimental && ', non-blocking' || '' }})
+    # The latest-dependencies leg is informational: upstream breakage must not block merges.
+    continue-on-error: ${{ matrix.experimental }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -27,17 +30,22 @@ jobs:
         include:
           - name: pinned
             install: requirements
+            experimental: false
           - name: latest
             install: latest
+            experimental: true
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: pip
+          cache-dependency-path: requirements.txt
 
       - name: Install requirements (pinned)
         if: matrix.install == 'requirements'
@@ -47,7 +55,7 @@ jobs:
         if: matrix.install == 'latest'
         run: |
           python3 -m pip install --upgrade pip
-          python3 -m pip install colorlog pyogero==0.14.3
+          python3 -m pip install colorlog pyogero==0.15.0
           python3 -m pip install homeassistant
           python3 -m pip install pytest-homeassistant-custom-component pytest-timeout
 

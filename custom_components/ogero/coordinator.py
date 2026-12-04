@@ -10,8 +10,19 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from pyogero.types import BillStatus
 
-from .api import Account, OgeroApiClientAuthenticationError, OgeroApiClientError
+from .api import (
+    Account,
+    OgeroApiClientAuthenticationError,
+    OgeroApiClientCommunicationError,
+    OgeroApiClientError,
+)
 from .const import DOMAIN, LOGGER, UNLIMITED_QUOTA
+
+try:
+    # Home Assistant 2026.12+: logged at info level instead of error.
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # pragma: no cover - older Home Assistant
+    UpdateFailedUnreachable = UpdateFailed  # type: ignore[misc,assignment]
 
 if TYPE_CHECKING:
     from datetime import datetime, timedelta
@@ -70,6 +81,11 @@ class OgeroDataUpdateCoordinator(DataUpdateCoordinator[OgeroCoordinatorData]):  
             bill_info = await client.async_get_bills(self.account)
         except OgeroApiClientAuthenticationError as exception:
             raise ConfigEntryAuthFailed(exception) from exception
+        except OgeroApiClientCommunicationError as exception:
+            raise UpdateFailedUnreachable(
+                translation_domain=DOMAIN,
+                translation_key="poll_failed",
+            ) from exception
         except OgeroApiClientError as exception:
             raise UpdateFailed(
                 translation_domain=DOMAIN,

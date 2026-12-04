@@ -6,10 +6,12 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast
 
 from homeassistant.components.sensor import (
+    SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
+    SensorStateClass,
 )
-from homeassistant.components.sensor.const import SensorDeviceClass
+from homeassistant.const import PERCENTAGE, UnitOfInformation
 from homeassistant.helpers.entity import EntityCategory
 
 from .const import UNLIMITED_QUOTA
@@ -39,13 +41,15 @@ ENTITY_DESCRIPTIONS: tuple[SensorEntityDescription, ...] = (
     SensorEntityDescription(
         key=QUOTA,
         translation_key=QUOTA,
-        native_unit_of_measurement="GB",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
         suggested_display_precision=0,
     ),
     SensorEntityDescription(
         key=USAGE,
         translation_key=USAGE,
-        native_unit_of_measurement="%",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE,
         suggested_display_precision=1,
     ),
     SensorEntityDescription(
@@ -57,13 +61,17 @@ ENTITY_DESCRIPTIONS: tuple[SensorEntityDescription, ...] = (
     SensorEntityDescription(
         key=TOTAL_CONSUMPTION,
         translation_key=TOTAL_CONSUMPTION,
-        native_unit_of_measurement="GB",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
         suggested_display_precision=1,
     ),
     SensorEntityDescription(
         key=EXTRA_CONSUMPTION,
         translation_key=EXTRA_CONSUMPTION,
-        native_unit_of_measurement="GB",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfInformation.GIGABYTES,
         suggested_display_precision=1,
     ),
     SensorEntityDescription(
@@ -132,6 +140,13 @@ class OgeroSensor(
             and self.coordinator.data is not None
             and self.coordinator.data.quota == UNLIMITED_QUOTA
         )
+
+    @property
+    def device_class(self) -> SensorDeviceClass | None:
+        """Drop the data size class when the quota is unlimited (text state)."""
+        if self._is_unlimited_quota:
+            return None
+        return self.entity_description.device_class
 
     @property
     def native_unit_of_measurement(self) -> str | None:

@@ -142,3 +142,53 @@ async def test_quota_sensor_shows_unlimited_text(
     assert sensor.native_unit_of_measurement is None
     assert sensor.suggested_display_precision is None
     assert _state_for_unique_id(hass, f"{TEST_ACCOUNT_SERIAL}_quota") == "Unlimited"
+
+
+@pytest.mark.usefixtures("mock_api_client", "loaded_entry")
+async def test_data_sensors_have_device_and_state_class(hass: HomeAssistant) -> None:
+    """GB sensors are data_size; usage is a plain percentage measurement."""
+    entity_reg = er.async_get(hass)
+    expected = {
+        "quota": ("data_size", None, "GB"),
+        "total_consumption": ("data_size", "measurement", "GB"),
+        "extra_consumption": ("data_size", "measurement", "GB"),
+        "usage": (None, "measurement", "%"),
+    }
+    for key, (device_class, state_class, unit) in expected.items():
+        entity_id = entity_reg.async_get_entity_id(
+            "sensor", "ogero", f"{TEST_ACCOUNT_SERIAL}_{key}"
+        )
+        assert entity_id is not None
+        attrs = hass.states.get(entity_id).attributes
+        assert attrs.get("device_class") == device_class, key
+        assert attrs.get("state_class") == state_class, key
+        assert attrs.get("unit_of_measurement") == unit, key
+
+
+@pytest.mark.usefixtures("mock_api_client", "loaded_entry")
+async def test_unlimited_quota_drops_numeric_classes(
+    hass: HomeAssistant,
+    loaded_entry: OgeroConfigEntry,
+) -> None:
+    """Unlimited quota is plain text: no device class, state class or unit."""
+    coordinator = loaded_entry.runtime_data.coordinators[TEST_ACCOUNT_SERIAL]
+    assert coordinator.data is not None
+    coordinator.async_set_updated_data(replace(coordinator.data, quota=UNLIMITED_QUOTA))
+    await hass.async_block_till_done()
+
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "sensor", "ogero", f"{TEST_ACCOUNT_SERIAL}_quota"
+    )
+    assert entity_id is not None
+    state = hass.states.get(entity_id)
+    assert state.state == "Unlimited"
+    assert "device_class" not in state.attributes
+    assert "state_class" not in state.attributes
+    assert "unit_of_measurement" not in state.attributes
+
+    # Back to a finite quota restores the numeric classes.
+    coordinator.async_set_updated_data(replace(coordinator.data, quota=TEST_QUOTA))
+    await hass.async_block_till_done()
+    state = hass.states.get(entity_id)
+    assert state.state == str(TEST_QUOTA)
+    assert state.attributes["device_class"] == "data_size"

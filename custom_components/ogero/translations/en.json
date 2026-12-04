@@ -11,7 +11,15 @@
             },
             "reauth_confirm": {
                 "title": "Reauthenticate",
-                "description": "Update your My Ogero credentials.",
+                "description": "Update your My Ogero credentials. My Ogero allows one session per account, so signing in on the website or in the app ends the session of Home Assistant. It signs in again on the next update and only asks for new credentials if Ogero keeps rejecting the login.",
+                "data": {
+                    "username": "Username",
+                    "password": "Password"
+                }
+            },
+            "reconfigure": {
+                "title": "Reconfigure Ogero",
+                "description": "Update your My Ogero credentials. The login must stay the same.",
                 "data": {
                     "username": "Username",
                     "password": "Password"
@@ -25,7 +33,9 @@
         },
         "abort": {
             "already_configured": "This login is already configured.",
-            "reauth_successful": "Reauthentication was successful."
+            "reauth_successful": "Reauthentication was successful.",
+            "reconfigure_successful": "Reconfiguration was successful.",
+            "unique_id_mismatch": "The credentials belong to a different My Ogero login. Remove this entry and add the other login instead."
         }
     },
     "options": {
@@ -36,12 +46,21 @@
                     "scan_interval": "Update interval"
                 }
             }
-        },
-        "abort": {
-            "success": "Options saved."
         }
     },
     "exceptions": {
+        "auth_failed": {
+            "message": "Authentication with Ogero failed. Check your username and password."
+        },
+        "cannot_connect": {
+            "message": "Unable to connect to Ogero."
+        },
+        "unsupported_entry_version": {
+            "message": "This config entry was created by a newer version of the integration. Update Ogero or remove the entry."
+        },
+        "unknown_error": {
+            "message": "Unexpected response from Ogero."
+        },
         "poll_failed": {
             "message": "Failed to fetch data from Ogero."
         }

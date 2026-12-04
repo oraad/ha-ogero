@@ -5,10 +5,18 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import TYPE_CHECKING, cast
 
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+
+from .api import (
+    OgeroApiClientAuthenticationError,
+    OgeroApiClientCommunicationError,
+    OgeroApiClientError,
+)
 from .const import (
     CONF_DISABLED_ACCOUNTS,
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
@@ -49,8 +57,25 @@ async def async_fetch_accounts(
 ) -> list[Account]:
     """Return all phone|internet lines for this login from the Ogero API."""
     client = entry.runtime_data.client
-    await client.async_login()
-    return cast("list[Account]", await client.async_get_accounts())
+    try:
+        await client.async_login()
+        accounts = await client.async_get_accounts()
+    except OgeroApiClientAuthenticationError as err:
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN,
+            translation_key="auth_failed",
+        ) from err
+    except OgeroApiClientCommunicationError as err:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="cannot_connect",
+        ) from err
+    except OgeroApiClientError as err:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="unknown_error",
+        ) from err
+    return cast("list[Account]", accounts)
 
 
 async def async_setup_account_coordinators(
